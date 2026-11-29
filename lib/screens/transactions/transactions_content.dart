@@ -3,11 +3,14 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/transaction_store.dart';
+import '../../widgets/page_back_button.dart';
 
 enum _TransactionFilter { all, income, expense }
 
 class TransactionsContent extends StatefulWidget {
-  const TransactionsContent({super.key});
+  const TransactionsContent({super.key, this.showBackButton = false});
+
+  final bool showBackButton;
 
   @override
   State<TransactionsContent> createState() => _TransactionsContentState();
@@ -60,43 +63,65 @@ class _TransactionsContentState extends State<TransactionsContent>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Транзакції',
-            style: TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
+          SizedBox(
+            height: 32,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                const Center(
+                  child: Text(
+                    'Транзакції',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                if (widget.showBackButton)
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: PageBackButton(),
+                  ),
+              ],
             ),
           ),
           const SizedBox(height: 15),
           Container(
-            height: 42,
+            height: 46,
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
-              border: Border.all(color: const Color(0xFFDDE5EC)),
-              borderRadius: BorderRadius.circular(14),
+              color: const Color(0xFFEDF2EF),
+              borderRadius: BorderRadius.circular(15),
             ),
             child: TextField(
               onChanged: (value) => setState(() => _query = value.trim()),
               textAlignVertical: TextAlignVertical.center,
-              style: const TextStyle(fontSize: 15),
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppColors.textPrimary,
+              ),
               decoration: const InputDecoration(
                 hintText: 'Пошук...',
-                hintStyle: TextStyle(fontSize: 15, color: Color(0xFF91A2B9)),
+                hintStyle: TextStyle(
+                  fontSize: 14,
+                  color: AppColors.textSecondary,
+                ),
+                filled: false,
                 prefixIcon: Icon(
                   Icons.search_rounded,
-                  size: 18,
-                  color: Color(0xFF8FA1B8),
+                  size: 19,
+                  color: AppColors.inactive,
                 ),
                 prefixIconConstraints: BoxConstraints(
-                  minWidth: 48,
-                  minHeight: 42,
+                  minWidth: 44,
+                  minHeight: 46,
                 ),
                 isDense: true,
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.zero,
+                contentPadding: EdgeInsets.symmetric(vertical: 12),
               ),
             ),
           ),

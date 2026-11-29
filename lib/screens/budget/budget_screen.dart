@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/budget_store.dart';
 import '../../data/transaction_store.dart';
+import '../../widgets/page_back_button.dart';
 
 class BudgetScreen extends StatefulWidget {
   const BudgetScreen({super.key});
@@ -170,11 +171,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
       padding: const EdgeInsets.fromLTRB(16, 6, 18, 12),
       child: Row(
         children: [
-          IconButton(
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.arrow_back_rounded),
-            visualDensity: VisualDensity.compact,
-          ),
+          const PageBackButton(),
           Expanded(
             child: Text(
               'Бюджет на $month',
@@ -209,7 +206,9 @@ class _BudgetScreenState extends State<BudgetScreen> {
     return Padding(
       padding: const EdgeInsets.only(left: 2),
       child: Text(
-        remaining == 0 ? 'Останній день місяця' : 'Залишилося $remaining днів',
+        remaining == 0
+            ? 'Останній день місяця'
+            : 'Залишилося $remaining ${_dayWord(remaining)}',
         style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
       ),
     );
@@ -772,16 +771,26 @@ String _categoryCountLabel(int count) {
 }
 
 const _ukrainianMonths = [
-  'Січні',
-  'Лютому',
-  'Березні',
-  'Квітні',
-  'Травні',
-  'Червні',
-  'Липні',
-  'Серпні',
-  'Вересні',
-  'Жовтні',
-  'Листопаді',
-  'Грудні',
+  'січень',
+  'лютий',
+  'березень',
+  'квітень',
+  'травень',
+  'червень',
+  'липень',
+  'серпень',
+  'вересень',
+  'жовтень',
+  'листопад',
+  'грудень',
 ];
+
+String _dayWord(int count) {
+  final lastTwo = count % 100;
+  final last = count % 10;
+  if (last == 1 && lastTwo != 11) return 'день';
+  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) {
+    return 'дні';
+  }
+  return 'днів';
+}

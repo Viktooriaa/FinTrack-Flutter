@@ -7,7 +7,11 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../data/account_store.dart';
+import '../../data/budget_store.dart';
+import '../../data/goal_store.dart';
+import '../../data/notification_state_store.dart';
 import '../../data/transaction_store.dart';
+import '../../data/user_profile_store.dart';
 import '../analytics/analytics_content.dart';
 import '../transactions/transactions_content.dart';
 import 'account_entry_sheet.dart';
@@ -30,6 +34,10 @@ class _HomeScreenState extends State<HomeScreen> {
   late final Listenable _homeData = Listenable.merge([
     TransactionStore.instance,
     AccountStore.instance,
+    BudgetStore.instance,
+    GoalStore.instance,
+    NotificationStateStore.instance,
+    UserProfileStore.instance,
   ]);
 
   @override
@@ -43,6 +51,9 @@ class _HomeScreenState extends State<HomeScreen> {
     };
     unawaited(TransactionStore.instance.load());
     unawaited(AccountStore.instance.load());
+    unawaited(BudgetStore.instance.load());
+    unawaited(GoalStore.instance.load());
+    unawaited(UserProfileStore.instance.load());
   }
 
   @override
@@ -79,7 +90,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const TransactionsContent(),
                   const AnalyticsContent(key: ValueKey('analytics-page')),
-                  _buildMoreContent(),
+                  AnimatedBuilder(
+                    animation: UserProfileStore.instance,
+                    builder: (context, _) => _buildMoreContent(),
+                  ),
                 ],
               ),
             ),
@@ -174,6 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildProfileMenuCard() {
+    final profile = UserProfileStore.instance;
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(20),
@@ -192,9 +207,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
-                child: const Text(
-                  'І',
-                  style: TextStyle(
+                child: Text(
+                  profile.initial,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
@@ -202,12 +217,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(width: 14),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Ірина Коваленко',
+                      profile.displayName.isEmpty
+                          ? 'Профіль FinTrack'
+                          : profile.displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -215,7 +234,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     SizedBox(height: 2),
                     Text(
-                      'iryna@example.com',
+                      profile.email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
                         color: AppColors.textSecondary,
@@ -289,6 +310,7 @@ class _HomeScreenState extends State<HomeScreen> {
   // HEADER
 
   Widget _buildHeader() {
+    final profile = UserProfileStore.instance;
     return SizedBox(
       height: 56,
       child: Row(
@@ -301,9 +323,9 @@ class _HomeScreenState extends State<HomeScreen> {
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
-            child: const Text(
-              'І',
-              style: TextStyle(
+            child: Text(
+              profile.initial,
+              style: const TextStyle(
                 color: Colors.white,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
@@ -321,8 +343,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: AppTextStyles.bodySmall.copyWith(fontSize: 11),
                 ),
                 const SizedBox(height: 2),
-                const Text(
-                  'Ірина 👋',
+                Text(
+                  profile.firstName.isEmpty
+                      ? 'Вітаю 👋'
+                      : '${profile.firstName} 👋',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -349,14 +373,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       width: 20,
                       height: 20,
                     ),
-                    const Positioned(
-                      top: 8,
-                      right: 9,
-                      child: CircleAvatar(
-                        radius: 4,
-                        backgroundColor: AppColors.expense,
+                    if (NotificationStateStore.instance.hasUnread)
+                      const Positioned(
+                        top: 8,
+                        right: 9,
+                        child: CircleAvatar(
+                          radius: 4,
+                          backgroundColor: AppColors.expense,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),

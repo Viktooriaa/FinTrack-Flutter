@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/account_store.dart';
 import '../../data/transaction_store.dart';
+import '../../widgets/page_back_button.dart';
 import '../home/account_entry_sheet.dart';
 
 class WalletsScreen extends StatefulWidget {
@@ -61,11 +62,7 @@ class _WalletsScreenState extends State<WalletsScreen> {
       padding: const EdgeInsets.fromLTRB(16, 6, 18, 14),
       child: Row(
         children: [
-          IconButton(
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.arrow_back_rounded),
-            visualDensity: VisualDensity.compact,
-          ),
+          const PageBackButton(),
           const Expanded(
             child: Text(
               'Рахунки',

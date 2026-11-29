@@ -64,9 +64,23 @@ class _AccountEntrySheetState extends State<_AccountEntrySheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Додати картку',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Додати картку',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Закрити',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
               ),
               const SizedBox(height: 18),
               TextFormField(
@@ -151,7 +165,8 @@ double? _parseBalanceAmount(String value) {
         .replaceAll(decimalSeparator, '.');
   } else if (lastComma >= 0) {
     final commaParts = input.split(',');
-    final commaIsGrouping = commaParts.length > 1 &&
+    final commaIsGrouping =
+        commaParts.length > 1 &&
         commaParts.first.isNotEmpty &&
         commaParts.first.length <= 3 &&
         commaParts.skip(1).every((part) => part.length == 3);

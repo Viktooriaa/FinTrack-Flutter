@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/app_settings_store.dart';
+import '../../widgets/page_back_button.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -12,9 +13,8 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _darkTheme = false;
   bool _pushNotifications = true;
-  bool _biometrics = true;
+  bool _biometrics = false;
 
   @override
   void initState() {
@@ -25,21 +25,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadPreferences() async {
     final store = AppSettingsStore.instance;
     final values = await Future.wait([
-      store.readDarkTheme(),
       store.readPushNotifications(),
       store.readBiometrics(),
     ]);
     if (!mounted) return;
     setState(() {
-      _darkTheme = values[0] ?? false;
-      _pushNotifications = values[1] ?? true;
-      _biometrics = values[2] ?? true;
+      _pushNotifications = values[0] ?? true;
+      _biometrics = values[1] ?? false;
     });
-  }
-
-  Future<void> _setDarkTheme(bool value) async {
-    setState(() => _darkTheme = value);
-    await AppSettingsStore.instance.setDarkTheme(value);
   }
 
   Future<void> _setPush(bool value) async {
@@ -62,41 +55,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              InkWell(
-                onTap: () => Navigator.of(context).maybePop(),
-                borderRadius: BorderRadius.circular(20),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 4),
-                  child: Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    size: 19,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 1),
-              const Text(
-                'Налаштування',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
+              SizedBox(
+                height: 40,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Center(
+                      child: Text(
+                        'Налаштування',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: PageBackButton(
+                        color: AppColors.textPrimary,
+                        iconSize: 20,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 14),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Column(
                   children: [
-                    _SettingsRow(
-                      title: 'Темна тема',
-                      value: _darkTheme,
-                      onChanged: _setDarkTheme,
-                    ),
+                    const _UnavailableSettingRow(),
                     const Divider(height: 1, thickness: 0.5),
                     _SettingsRow(
                       title: 'Push-сповіщення',
@@ -112,9 +106,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
               ),
+              const SizedBox(height: 10),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  'Темна тема поки недоступна. Попередження про бюджетні ліміти видно у сповіщеннях застосунку.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _UnavailableSettingRow extends StatelessWidget {
+  const _UnavailableSettingRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      height: 42,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Темна тема',
+              style: TextStyle(fontSize: 13, color: AppColors.textPrimary),
+            ),
+          ),
+          Text(
+            'Поки недоступно',
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ],
       ),
     );
   }

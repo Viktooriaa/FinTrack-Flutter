@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/transaction_store.dart';
+import '../../widgets/page_back_button.dart';
 
 class AnalyticsContent extends StatefulWidget {
-  const AnalyticsContent({super.key});
+  const AnalyticsContent({super.key, this.showBackButton = false});
+
+  final bool showBackButton;
 
   @override
   State<AnalyticsContent> createState() => _AnalyticsContentState();
@@ -42,11 +45,26 @@ class _AnalyticsContentState extends State<AnalyticsContent>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 4),
-          const Text(
-            'Аналітика',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-          ),
+          if (widget.showBackButton)
+            const Row(
+              children: [
+                PageBackButton(),
+                Expanded(
+                  child: Text(
+                    'Аналітика',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                SizedBox(width: 48),
+              ],
+            )
+          else
+            const Text(
+              'Аналітика',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
           const SizedBox(height: 24),
           _PeriodTabs(
             selected: _period,

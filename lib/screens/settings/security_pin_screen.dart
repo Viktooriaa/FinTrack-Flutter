@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../widgets/page_back_button.dart';
 
 class SecurityPinScreen extends StatelessWidget {
   const SecurityPinScreen({super.key});
@@ -15,22 +16,30 @@ class SecurityPinScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              InkWell(
-                onTap: () => Navigator.of(context).maybePop(),
-                borderRadius: BorderRadius.circular(20),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 5),
-                  child: Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    size: 19,
-                    color: AppColors.textPrimary,
-                  ),
+              SizedBox(
+                height: 40,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Center(
+                      child: Text(
+                        'Безпека & PIN',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: PageBackButton(
+                        color: AppColors.textPrimary,
+                        iconSize: 20,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Безпека & PIN',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 14),
               Container(

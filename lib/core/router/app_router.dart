@@ -5,6 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../screens/analytics/analytics_content.dart';
 import '../../screens/assistant/assistant_screen.dart';
 import '../../screens/auth/sign_up_screen.dart';
+import '../../screens/auth/phone_login_screen.dart';
 import '../../screens/auth/email_verification_screen.dart';
 import '../../data/auth_service.dart';
 import '../../screens/budget/budget_screen.dart';
@@ -48,6 +49,10 @@ final appRouter = GoRouter(
     // LOGIN
     // =========================
     GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+    GoRoute(
+      path: '/phone-login',
+      builder: (context, state) => const PhoneLoginScreen(),
+    ),
 
     GoRoute(
       path: '/sign-up',
@@ -78,14 +83,14 @@ final appRouter = GoRouter(
       path: '/transactions',
       builder: (context, state) => const Scaffold(
         backgroundColor: AppColors.background,
-        body: SafeArea(child: TransactionsContent()),
+        body: SafeArea(child: TransactionsContent(showBackButton: true)),
       ),
     ),
     GoRoute(
       path: '/analytics',
       builder: (context, state) => const Scaffold(
         backgroundColor: AppColors.background,
-        body: SafeArea(child: AnalyticsContent()),
+        body: SafeArea(child: AnalyticsContent(showBackButton: true)),
       ),
     ),
     GoRoute(path: '/goals', builder: (context, state) => const GoalsScreen()),

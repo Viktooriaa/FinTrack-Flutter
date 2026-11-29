@@ -54,19 +54,38 @@ class GoalStore extends ChangeNotifier {
   GoalStore._();
 
   static final GoalStore instance = GoalStore._();
-  static const _storageKey = 'fintrack.goals.v1';
+  static const _storageKeyPrefix = 'fintrack.goals.v1';
 
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
   final List<SavingsGoal> _goals = [];
+  String _userId = 'signed-out';
   bool _loaded = false;
   Future<void>? _loading;
   Future<void> _pendingSave = Future<void>.value();
 
   List<SavingsGoal> get goals => List.unmodifiable(_goals);
+  String get _storageKey => '$_storageKeyPrefix.$_userId';
 
   Future<void> load() {
     if (_loaded) return Future<void>.value();
     return _loading ??= _load();
+  }
+
+  Future<void> useUser(String userId) async {
+    final nextUserId = userId.trim().isEmpty ? 'signed-out' : userId.trim();
+    final loading = _loading;
+    if (loading != null) await loading;
+    await _pendingSave;
+    if (_userId == nextUserId) {
+      if (!_loaded) await load();
+      return;
+    }
+    _userId = nextUserId;
+    _loaded = false;
+    _loading = null;
+    _goals.clear();
+    notifyListeners();
+    await load();
   }
 
   Future<void> _load() async {
@@ -121,10 +140,11 @@ class GoalStore extends ChangeNotifier {
   }
 
   Future<void> _save() {
+    final storageKey = _storageKey;
     final snapshot = jsonEncode(_goals.map((goal) => goal.toJson()).toList());
     _pendingSave = _pendingSave.then((_) async {
       try {
-        await _storage.write(key: _storageKey, value: snapshot);
+        await _storage.write(key: storageKey, value: snapshot);
       } catch (_) {
         // Keep goals available for the current app session.
       }

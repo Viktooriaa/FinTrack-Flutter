@@ -97,6 +97,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   height: 48,
                   child: Row(
                     children: [
+                      if (_currentPage > 0)
+                        IconButton(
+                          tooltip: 'Назад',
+                          onPressed: () => _pageController.previousPage(
+                            duration: const Duration(milliseconds: 250),
+                            curve: Curves.easeOut,
+                          ),
+                          icon: const Icon(Icons.arrow_back_rounded),
+                          visualDensity: VisualDensity.compact,
+                        )
+                      else
+                        const SizedBox(width: 8),
                       Image.asset(
                         'assets/icons/logo_fintrack.png',
                         width: 38,
@@ -112,6 +124,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           letterSpacing: -0.3,
                           color: AppColors.textPrimary,
                         ),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () => context.go('/login'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        child: const Text('До входу'),
                       ),
                     ],
                   ),

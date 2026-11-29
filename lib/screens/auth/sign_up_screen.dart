@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../data/auth_service.dart';
+import '../../data/user_profile_store.dart';
 import '../../widgets/primary_button.dart';
 
 class SignUpScreen extends StatefulWidget {
@@ -118,7 +119,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                   // =========================
                   // EMAIL
                   // =========================
-                  _buildLabel('Email'),
+                  _buildLabel('Електронна пошта'),
 
                   const SizedBox(height: 6),
 
@@ -132,7 +133,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
                           ).hasMatch(email)
                           ? null
-                          : 'Введи коректний email';
+                          : 'Введи коректну електронну пошту';
                     },
                   ),
 
@@ -257,7 +258,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     }
     if (!AuthService.isConfigured) {
       _showMessage(
-        'Email-підтвердження ще не налаштоване. Додайте Firebase API key — інструкція в docs/firebase_auth_setup.md.',
+        'Firebase не налаштований. Перевірте конфігурацію FlutterFire та Email/Password у Firebase Console.',
       );
       return;
     }
@@ -269,6 +270,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         email: _emailController.text,
         password: _passwordController.text,
       );
+      await UserProfileStore.instance.saveSession(session);
       if (mounted) context.go('/verify-email', extra: session);
     } on AuthException catch (error) {
       if (mounted) _showMessage(error.message);

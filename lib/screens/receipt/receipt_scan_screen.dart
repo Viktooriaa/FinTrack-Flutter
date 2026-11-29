@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/account_store.dart';
 import '../../data/transaction_store.dart';
+import '../../widgets/page_back_button.dart';
 import '../home/transaction_picker_sheets.dart';
 
 enum _ReceiptStep { camera, result }
@@ -342,7 +343,7 @@ class _ReceiptScanScreenState extends State<ReceiptScanScreen>
                 setState(() => _step = _ReceiptStep.camera);
                 unawaited(_initializeCamera());
               } else {
-                Navigator.of(context).maybePop();
+                goBackOrRoute(context);
               }
             },
             icon: Icon(

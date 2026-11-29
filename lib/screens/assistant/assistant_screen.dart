@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/budget_store.dart';
 import '../../data/transaction_store.dart';
+import '../../widgets/page_back_button.dart';
 
 class AssistantScreen extends StatefulWidget {
   const AssistantScreen({super.key});
@@ -106,11 +107,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     ),
     child: Row(
       children: [
-        IconButton(
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back_rounded),
-          visualDensity: VisualDensity.compact,
-        ),
+        const PageBackButton(),
         Container(
           width: 40,
           height: 40,

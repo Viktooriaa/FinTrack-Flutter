@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/budget_store.dart';
 import '../../data/goal_store.dart';
+import '../../data/notification_state_store.dart';
 import '../../data/transaction_store.dart';
+import '../../widgets/page_back_button.dart';
 
 enum _NoticeType { budget, goal, transaction }
 
@@ -46,9 +48,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(TransactionStore.instance.load());
-    unawaited(BudgetStore.instance.load());
-    unawaited(GoalStore.instance.load());
+    unawaited(_loadAndMarkViewed());
+  }
+
+  Future<void> _loadAndMarkViewed() async {
+    await Future.wait([
+      TransactionStore.instance.load(),
+      BudgetStore.instance.load(),
+      GoalStore.instance.load(),
+    ]);
+    await NotificationStateStore.instance.markViewed();
   }
 
   @override
@@ -119,27 +128,33 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Widget _buildHeader() => Padding(
     padding: const EdgeInsets.fromLTRB(16, 6, 18, 14),
-    child: Row(
-      children: [
-        IconButton(
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back_rounded),
-          visualDensity: VisualDensity.compact,
-        ),
-        const SizedBox(width: 4),
-        const Expanded(
-          child: Text(
-            'Сповіщення',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+    child: SizedBox(
+      height: 42,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          const Center(
+            child: Text(
+              'Сповіщення',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            ),
           ),
-        ),
-        IconButton(
-          tooltip: 'Фільтр',
-          onPressed: () => setState(() => _selectedFilter = 0),
-          icon: const Icon(Icons.filter_list_rounded),
-          color: AppColors.primary,
-        ),
-      ],
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: PageBackButton(),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: IconButton(
+              tooltip: 'Фільтр',
+              onPressed: () => setState(() => _selectedFilter = 0),
+              icon: const Icon(Icons.filter_list_rounded),
+              color: AppColors.primary,
+            ),
+          ),
+        ],
+      ),
     ),
   );
 

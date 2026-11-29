@@ -4,7 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../data/apple_auth_service.dart';
 import '../../data/auth_service.dart';
+import '../../data/google_auth_service.dart';
+import '../../data/user_profile_store.dart';
 import '../../widgets/primary_button.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -43,7 +46,18 @@ class _LoginScreenState extends State<LoginScreen> {
               key: _formKey,
               child: Column(
                 children: [
-                  const SizedBox(height: 35),
+                  SizedBox(
+                    height: 40,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton(
+                        tooltip: 'Назад до вступу',
+                        onPressed: () => context.go('/onboarding'),
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                  ),
 
                   // =========================
                   // LOGO
@@ -83,7 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   // =========================
                   _buildTextField(
                     controller: _emailController,
-                    hintText: 'Email',
+                    hintText: 'Електронна пошта',
                     keyboardType: TextInputType.emailAddress,
                     validator: _validateEmail,
                   ),
@@ -145,6 +159,18 @@ class _LoginScreenState extends State<LoginScreen> {
                     onPressed: _submitting ? null : _submit,
                   ),
 
+                  const SizedBox(height: 4),
+                  TextButton.icon(
+                    onPressed: _submitting
+                        ? null
+                        : () => context.push('/phone-login'),
+                    icon: const Icon(Icons.phone_iphone_rounded, size: 18),
+                    label: const Text('Увійти за номером телефону'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                    ),
+                  ),
+
                   const SizedBox(height: 24),
 
                   // OR
@@ -177,7 +203,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   _buildSocialButton(
                     iconPath: 'assets/icons/Apple.svg',
                     text: 'Продовжити з Apple',
-                    onPressed: () => _showUnavailableMessage('Apple'),
+                    onPressed: _submitting ? null : _signInWithApple,
                   ),
 
                   const SizedBox(height: 8),
@@ -188,7 +214,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   _buildSocialButton(
                     iconPath: 'assets/icons/Google.svg',
                     text: 'Продовжити з Google',
-                    onPressed: () => _showUnavailableMessage('Google'),
+                    onPressed: _submitting ? null : _signInWithGoogle,
                   ),
 
                   const SizedBox(height: 14),
@@ -231,10 +257,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   String? _validateEmail(String? value) {
     final input = (value ?? '').trim();
-    if (input.isEmpty) return 'Введи email';
+    if (input.isEmpty) return 'Введи електронну пошту';
     return RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(input)
         ? null
-        : 'Перевір формат email';
+        : 'Перевір формат електронної пошти';
   }
 
   Future<void> _submit() async {
@@ -242,7 +268,7 @@ class _LoginScreenState extends State<LoginScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     if (!AuthService.isConfigured) {
       _showMessage(
-        'Авторизація ще не налаштована. Додайте Firebase API key — інструкція в docs/firebase_auth_setup.md.',
+        'Firebase не налаштований. Перевірте конфігурацію FlutterFire та Email/Password у Firebase Console.',
       );
       return;
     }
@@ -253,14 +279,7 @@ class _LoginScreenState extends State<LoginScreen> {
         email: _emailController.text,
         password: _passwordController.text,
       );
-      if (!mounted) return;
-      final isVerified = await AuthService.isEmailVerified(session);
-      if (!mounted) return;
-      if (!isVerified) {
-        context.go('/verify-email', extra: session);
-        return;
-      }
-      context.go('/home');
+      await _continueWithSession(session);
     } on AuthException catch (error) {
       if (mounted) _showMessage(error.message);
     } finally {
@@ -271,12 +290,12 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _sendPasswordReset() async {
     final email = _emailController.text.trim();
     if (_validateEmail(email) != null) {
-      _showMessage('Спочатку введи коректний email.');
+      _showMessage('Спочатку введи коректну електронну пошту.');
       return;
     }
     if (!AuthService.isConfigured) {
       _showMessage(
-        'Авторизація ще не налаштована. Додайте Firebase API key — інструкція в docs/firebase_auth_setup.md.',
+        'Firebase не налаштований. Перевірте конфігурацію FlutterFire та Email/Password у Firebase Console.',
       );
       return;
     }
@@ -293,8 +312,68 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _showUnavailableMessage(String provider) =>
-      _showMessage('Вхід через $provider поки не підключений.');
+  Future<void> _signInWithGoogle() async {
+    if (_submitting) return;
+    if (!AuthService.isConfigured) {
+      _showMessage(
+        'Firebase не налаштований. Перевірте конфігурацію FlutterFire та ввімкніть Google-вхід у Firebase Console.',
+      );
+      return;
+    }
+
+    setState(() => _submitting = true);
+    try {
+      final googleIdToken = await GoogleAuthService.authenticate();
+      if (googleIdToken == null) return;
+
+      final session = await AuthService.signInWithGoogleIdToken(googleIdToken);
+      await _continueWithSession(session);
+    } on AuthException catch (error) {
+      if (mounted) _showMessage(error.message);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _signInWithApple() async {
+    if (_submitting) return;
+    if (!AuthService.isConfigured) {
+      _showMessage(
+        'Firebase не налаштований. Перевірте конфігурацію FlutterFire та ввімкніть відповідний спосіб входу у Firebase Console.',
+      );
+      return;
+    }
+
+    setState(() => _submitting = true);
+    try {
+      final appleCredential = await AppleAuthService.authenticate();
+      if (appleCredential == null) return;
+
+      final session = await AuthService.signInWithAppleIdToken(
+        appleIdToken: appleCredential.idToken,
+        rawNonce: appleCredential.rawNonce,
+        firstName: appleCredential.firstName,
+        lastName: appleCredential.lastName,
+      );
+      await _continueWithSession(session);
+    } on AuthException catch (error) {
+      if (mounted) _showMessage(error.message);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _continueWithSession(AuthSession session) async {
+    await UserProfileStore.instance.saveSession(session);
+    if (!mounted) return;
+    final isVerified = await AuthService.isEmailVerified(session);
+    if (!mounted) return;
+    if (!isVerified) {
+      context.go('/verify-email', extra: session);
+      return;
+    }
+    context.go('/home');
+  }
 
   void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -369,7 +448,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _buildSocialButton({
     required String iconPath,
     required String text,
-    required VoidCallback onPressed,
+    required VoidCallback? onPressed,
   }) {
     return SizedBox(
       width: double.infinity,

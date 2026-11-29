@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/goal_store.dart';
 import '../../data/transaction_store.dart';
+import '../../widgets/page_back_button.dart';
 
 class GoalsScreen extends StatefulWidget {
   const GoalsScreen({super.key});
@@ -109,52 +110,48 @@ class _GoalsScreenState extends State<GoalsScreen> {
   Widget _buildHeader() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-      child: Row(
-        children: [
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () => Navigator.of(context).maybePop(),
-              child: const SizedBox(
-                width: 42,
-                height: 42,
-                child: Icon(
-                  Icons.arrow_back_rounded,
+      child: SizedBox(
+        height: 42,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            const Center(
+              child: Text(
+                'Мої цілі',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w800,
                   color: AppColors.textPrimary,
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 4),
-          const Expanded(
-            child: Text(
-              'Мої цілі',
-              style: TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-              ),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: PageBackButton(),
             ),
-          ),
-          Material(
-            color: const Color(0xFFDDF8E9),
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: _showAddGoalSheet,
-              child: const SizedBox(
-                width: 42,
-                height: 42,
-                child: Icon(
-                  Icons.add_rounded,
-                  color: AppColors.primary,
-                  size: 25,
+            Align(
+              alignment: Alignment.centerRight,
+              child: Material(
+                color: const Color(0xFFDDF8E9),
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: _showAddGoalSheet,
+                  child: const SizedBox(
+                    width: 42,
+                    height: 42,
+                    child: Icon(
+                      Icons.add_rounded,
+                      color: AppColors.primary,
+                      size: 25,
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

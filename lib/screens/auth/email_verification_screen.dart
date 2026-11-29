@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/auth_service.dart';
+import '../../data/user_profile_store.dart';
 
 class EmailVerificationScreen extends StatefulWidget {
   const EmailVerificationScreen({super.key, required this.session});
@@ -53,6 +54,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       final verified = await AuthService.isEmailVerified(widget.session);
       if (!mounted) return;
       if (verified) {
+        await UserProfileStore.instance.saveSession(widget.session);
+        if (!mounted) return;
         context.go('/home');
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -104,7 +107,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                 ),
                 const SizedBox(height: 22),
                 const Text(
-                  'Підтвердіть email',
+                  'Підтвердіть електронну пошту',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                 ),
@@ -148,7 +151,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                               color: Colors.white,
                             ),
                           )
-                        : const Text('Я підтвердив email'),
+                        : const Text('Я підтвердив пошту'),
                   ),
                 ),
                 const SizedBox(height: 8),

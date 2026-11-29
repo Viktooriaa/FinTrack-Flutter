@@ -61,15 +61,17 @@ class TransactionStore extends ChangeNotifier {
   TransactionStore._();
 
   static final TransactionStore instance = TransactionStore._();
-  static const _storageKey = 'fintrack.transactions.v1';
+  static const _storageKeyPrefix = 'fintrack.transactions.v1';
 
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
   final List<TransactionRecord> _transactions = [];
+  String _userId = 'signed-out';
   bool _loaded = false;
   Future<void>? _loading;
   Future<void> _pendingSave = Future<void>.value();
 
   List<TransactionRecord> get transactions => List.unmodifiable(_transactions);
+  String get _storageKey => '$_storageKeyPrefix.$_userId';
 
   List<TransactionRecord> get newestFirst {
     final ordered = _transactions.toList()
@@ -83,6 +85,23 @@ class TransactionStore extends ChangeNotifier {
   Future<void> load() {
     if (_loaded) return Future<void>.value();
     return _loading ??= _load();
+  }
+
+  Future<void> useUser(String userId) async {
+    final nextUserId = userId.trim().isEmpty ? 'signed-out' : userId.trim();
+    final loading = _loading;
+    if (loading != null) await loading;
+    await _pendingSave;
+    if (_userId == nextUserId) {
+      if (!_loaded) await load();
+      return;
+    }
+    _userId = nextUserId;
+    _loaded = false;
+    _loading = null;
+    _transactions.clear();
+    notifyListeners();
+    await load();
   }
 
   Future<void> _load() async {
@@ -132,12 +151,13 @@ class TransactionStore extends ChangeNotifier {
   }
 
   Future<void> _save() {
+    final storageKey = _storageKey;
     final snapshot = jsonEncode(
       _transactions.map((item) => item.toJson()).toList(),
     );
     _pendingSave = _pendingSave.then((_) async {
       try {
-        await _storage.write(key: _storageKey, value: snapshot);
+        await _storage.write(key: storageKey, value: snapshot);
       } catch (_) {
         // Keep the transaction available for the current app session.
       }

@@ -24,15 +24,17 @@ class BudgetStore extends ChangeNotifier {
   BudgetStore._();
 
   static final BudgetStore instance = BudgetStore._();
-  static const _storageKey = 'fintrack.budgets.v1';
+  static const _storageKeyPrefix = 'fintrack.budgets.v1';
 
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
   final List<CategoryBudget> _budgets = [];
+  String _userId = 'signed-out';
   bool _loaded = false;
   Future<void>? _loading;
   Future<void> _pendingSave = Future<void>.value();
 
   List<CategoryBudget> get budgets => List.unmodifiable(_budgets);
+  String get _storageKey => '$_storageKeyPrefix.$_userId';
 
   int get totalLimitCents =>
       _budgets.fold(0, (total, budget) => total + budget.limitCents);
@@ -40,6 +42,23 @@ class BudgetStore extends ChangeNotifier {
   Future<void> load() {
     if (_loaded) return Future<void>.value();
     return _loading ??= _load();
+  }
+
+  Future<void> useUser(String userId) async {
+    final nextUserId = userId.trim().isEmpty ? 'signed-out' : userId.trim();
+    final loading = _loading;
+    if (loading != null) await loading;
+    await _pendingSave;
+    if (_userId == nextUserId) {
+      if (!_loaded) await load();
+      return;
+    }
+    _userId = nextUserId;
+    _loaded = false;
+    _loading = null;
+    _budgets.clear();
+    notifyListeners();
+    await load();
   }
 
   Future<void> _load() async {
@@ -91,12 +110,13 @@ class BudgetStore extends ChangeNotifier {
   }
 
   Future<void> _save() {
+    final storageKey = _storageKey;
     final snapshot = jsonEncode(
       _budgets.map((budget) => budget.toJson()).toList(),
     );
     _pendingSave = _pendingSave.then((_) async {
       try {
-        await _storage.write(key: _storageKey, value: snapshot);
+        await _storage.write(key: storageKey, value: snapshot);
       } catch (_) {
         // Keep budgets available for the current app session.
       }
