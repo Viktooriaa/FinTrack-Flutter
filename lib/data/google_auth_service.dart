@@ -31,7 +31,7 @@ class GoogleAuthService {
     }
     if (!isConfigured) {
       throw const AuthException(
-        'Google-вхід ще не налаштований. Додайте OAuth Client ID згідно з docs/firebase_auth_setup.md.',
+        'Google-вхід ще не налаштований. Додайте OAuth Client ID у параметри запуску застосунку.',
       );
     }
 
@@ -65,7 +65,7 @@ class GoogleAuthService {
       if (error.code == GoogleSignInExceptionCode.clientConfigurationError ||
           error.code == GoogleSignInExceptionCode.providerConfigurationError) {
         throw const AuthException(
-          'Не вдалося налаштувати Google-вхід. Перевірте OAuth Client ID, package name та SHA-1 у Firebase.',
+          'Не вдалося налаштувати Google-вхід. Перевірте OAuth Client ID, package name та SHA-1 у Google Cloud.',
         );
       }
       if (error.code == GoogleSignInExceptionCode.uiUnavailable) {

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../data/api_client.dart';
 import '../../data/account_store.dart';
 import '../../data/transaction_store.dart';
 import 'transaction_picker_sheets.dart';
@@ -97,22 +98,32 @@ class _TransactionEntryScreenState extends State<TransactionEntryScreen> {
     if (!_formKey.currentState!.validate()) return;
     final amount = _parseAmount(_amountController.text)!;
     setState(() => _saving = true);
-    await TransactionStore.instance.add(
-      TransactionRecord(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        title: _commentController.text.trim().isEmpty
-            ? _category
-            : _commentController.text.trim(),
-        category: _category,
-        amountCents: (amount * 100).round(),
-        type: _isIncome ? TransactionType.income : TransactionType.expense,
-        date: _date,
-        accountId: _accountId,
-        accountName: _accountName ?? 'Готівка',
-        comment: _commentController.text.trim(),
-      ),
-    );
-    if (mounted) Navigator.of(context).pop();
+    try {
+      await TransactionStore.instance.add(
+        TransactionRecord(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          title: _commentController.text.trim().isEmpty
+              ? _category
+              : _commentController.text.trim(),
+          category: _category,
+          amountCents: (amount * 100).round(),
+          type: _isIncome ? TransactionType.income : TransactionType.expense,
+          date: _date,
+          accountId: _accountId,
+          accountName: _accountName ?? 'Готівка',
+          comment: _commentController.text.trim(),
+        ),
+      );
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(apiErrorMessage(error, fallback: error.toString()))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _selectCategory() async {

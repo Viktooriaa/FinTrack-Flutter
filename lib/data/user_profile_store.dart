@@ -3,6 +3,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'account_store.dart';
 import 'auth_service.dart';
+import 'api_client.dart';
 import 'budget_store.dart';
 import 'goal_store.dart';
 import 'notification_state_store.dart';
@@ -56,17 +57,32 @@ class UserProfileStore extends ChangeNotifier {
     } catch (_) {
       // The app can still use the in-memory profile if secure storage is unavailable.
     }
+    if (ApiClient.instance.isAuthenticated) {
+      try {
+        final remoteUser = await AuthService.getMe();
+        _applyRemoteUser(remoteUser);
+      } catch (_) {
+        // Keep the cached profile. AuthService clears an expired access token.
+      }
+    }
     await _selectDataOwner(_uid.isEmpty ? _signedOutOwner : _uid);
     notifyListeners();
   }
 
   Future<void> saveSession(AuthSession session) async {
     await load();
-    final email = session.email?.trim() ?? '';
-    final phoneNumber = session.phoneNumber?.trim() ?? '';
-    final uid = session.uid.trim();
+    await ApiClient.instance.setAccessToken(session.idToken);
+    Map<String, dynamic>? remoteUser;
+    try {
+      remoteUser = await AuthService.getMe();
+    } catch (_) {
+      // Use the user information returned in the auth response if /me is briefly unavailable.
+    }
+    final email = (remoteUser?['email'] ?? session.email)?.toString().trim() ?? '';
+    final phoneNumber = (remoteUser?['phone'] ?? remoteUser?['phone_number'] ?? session.phoneNumber)?.toString().trim() ?? '';
+    final uid = (remoteUser?['id'] ?? remoteUser?['user_id'] ?? session.uid).toString().trim();
     final accountChanged = _uid != uid;
-    final providedName = session.displayName?.trim() ?? '';
+    final providedName = (remoteUser?['full_name'] ?? remoteUser?['displayName'] ?? session.displayName)?.toString().trim() ?? '';
     final name = providedName.isNotEmpty
         ? providedName
         : accountChanged || _displayName.isEmpty
@@ -110,6 +126,13 @@ class UserProfileStore extends ChangeNotifier {
       // The next successful sign-in replaces the in-memory profile.
     }
     await _selectDataOwner(_signedOutOwner);
+  }
+
+  void _applyRemoteUser(Map<String, dynamic> remoteUser) {
+    _uid = (remoteUser['id'] ?? remoteUser['user_id'] ?? _uid).toString();
+    _email = (remoteUser['email'] ?? _email).toString();
+    _displayName = (remoteUser['full_name'] ?? remoteUser['name'] ?? _displayName).toString();
+    _phoneNumber = (remoteUser['phone'] ?? remoteUser['phone_number'] ?? _phoneNumber).toString();
   }
 
   Future<void> setPhoneNumber(String phoneNumber) async {

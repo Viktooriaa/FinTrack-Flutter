@@ -1,8 +1,11 @@
 import 'dart:math' as math;
+import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../data/api_client.dart';
 import '../../data/transaction_store.dart';
 import '../../widgets/page_back_button.dart';
 
@@ -19,6 +22,34 @@ class _AnalyticsContentState extends State<AnalyticsContent>
     with AutomaticKeepAliveClientMixin<AnalyticsContent> {
   int _period = 0;
   final List<int?> _selectedChartIndices = [null, null, null];
+  double? _forecastAmount;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadForecast());
+  }
+
+  Future<void> _loadForecast() async {
+    try {
+      final response = await ApiClient.instance.dio.get<Object?>(
+        'analytics/forecast',
+      );
+      final root = apiMap(response.data);
+      final data = apiMap(root['data']).isNotEmpty ? apiMap(root['data']) : root;
+      final candidate = data['predicted_expense'] ??
+          data['forecast_amount'] ??
+          data['forecast'] ??
+          data['predicted'] ??
+          data['amount'];
+      final value = candidate is Map
+          ? apiNumber(candidate['amount'] ?? candidate['total'])
+          : apiNumber(candidate, -1);
+      if (mounted && value > 0) setState(() => _forecastAmount = value);
+    } on DioException {
+      // Forecast is optional; the local charts remain available.
+    }
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -70,6 +101,32 @@ class _AnalyticsContentState extends State<AnalyticsContent>
             selected: _period,
             onSelect: (value) => setState(() => _period = value),
           ),
+          if (_forecastAmount != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.auto_graph_rounded, color: AppColors.primary),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Прогноз витрат на місяць',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Text(
+                    '${_forecastAmount!.toStringAsFixed(0)} ₴',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           _buildSpendingCard(period, selectedIndex, showSelectedBucket),
           const SizedBox(height: 18),

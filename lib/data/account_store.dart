@@ -1,7 +1,7 @@
-import 'dart:convert';
-
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import 'api_client.dart';
 
 class AccountRecord {
   const AccountRecord({
@@ -16,18 +16,11 @@ class AccountRecord {
   final String subtitle;
   final int balanceCents;
 
-  Map<String, Object> toJson() => {
-    'id': id,
-    'name': name,
-    'subtitle': subtitle,
-    'balanceCents': balanceCents,
-  };
-
-  factory AccountRecord.fromJson(Map<String, dynamic> json) => AccountRecord(
-    id: json['id'] as String,
-    name: json['name'] as String,
-    subtitle: json['subtitle'] as String,
-    balanceCents: json['balanceCents'] as int,
+  factory AccountRecord.fromApi(Map<String, dynamic> json) => AccountRecord(
+    id: (json['id'] ?? json['account_id'] ?? '').toString(),
+    name: (json['name'] ?? 'Рахунок').toString(),
+    subtitle: (json['description'] ?? json['type'] ?? 'Картка').toString(),
+    balanceCents: (apiNumber(json['balance']) * 100).round(),
   );
 }
 
@@ -35,18 +28,12 @@ class AccountStore extends ChangeNotifier {
   AccountStore._();
 
   static final AccountStore instance = AccountStore._();
-  static const _storageKeyPrefix = 'fintrack.accounts.v1';
-
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
   final List<AccountRecord> _accounts = [];
   String _userId = 'signed-out';
   bool _loaded = false;
   Future<void>? _loading;
-  Future<void> _pendingSave = Future<void>.value();
 
   List<AccountRecord> get accounts => List.unmodifiable(_accounts);
-  String get _storageKey => '$_storageKeyPrefix.$_userId';
-
   int get totalBalanceCents =>
       _accounts.fold<int>(0, (total, account) => total + account.balanceCents);
 
@@ -55,11 +42,14 @@ class AccountStore extends ChangeNotifier {
     return _loading ??= _load();
   }
 
+  Future<void> refresh() async {
+    _loaded = false;
+    _loading = null;
+    await load();
+  }
+
   Future<void> useUser(String userId) async {
     final nextUserId = userId.trim().isEmpty ? 'signed-out' : userId.trim();
-    final loading = _loading;
-    if (loading != null) await loading;
-    await _pendingSave;
     if (_userId == nextUserId) {
       if (!_loaded) await load();
       return;
@@ -74,20 +64,17 @@ class AccountStore extends ChangeNotifier {
 
   Future<void> _load() async {
     try {
-      final saved = await _storage.read(key: _storageKey);
-      if (saved != null) {
-        final decoded = jsonDecode(saved) as List<dynamic>;
+      await ApiClient.instance.initialize();
+      if (_userId == 'signed-out' || !ApiClient.instance.isAuthenticated) {
+        _accounts.clear();
+      } else {
+        final response = await ApiClient.instance.dio.get<Object?>('accounts');
         _accounts
           ..clear()
-          ..addAll(
-            decoded.map(
-              (item) => AccountRecord.fromJson(
-                Map<String, dynamic>.from(item as Map),
-              ),
-            ),
-          );
+          ..addAll(apiMapList(response.data).map(AccountRecord.fromApi));
       }
-    } catch (_) {
+    } on DioException catch (error) {
+      debugPrint('GET /accounts failed: ${apiErrorMessage(error)}');
       _accounts.clear();
     } finally {
       _loaded = true;
@@ -97,24 +84,44 @@ class AccountStore extends ChangeNotifier {
   }
 
   Future<void> add(AccountRecord account) async {
-    if (!_loaded) await load();
-    _accounts.add(account);
-    notifyListeners();
-    await _save();
+    await ApiClient.instance.initialize();
+    final type = account.subtitle.toLowerCase().contains('готів')
+        ? 'cash'
+        : 'card';
+    final response = await ApiClient.instance.dio.post<Object?>(
+      'accounts',
+      data: {
+        'name': account.name,
+        'balance': account.balanceCents / 100,
+        'currency': 'UAH',
+        'type': type,
+        'description': account.subtitle,
+      },
+    );
+    final created = apiMap(response.data);
+    if (created['id'] != null) {
+      _accounts.add(AccountRecord.fromApi(created));
+      _loaded = true;
+      notifyListeners();
+    } else {
+      await refresh();
+    }
   }
 
-  Future<void> _save() {
-    final storageKey = _storageKey;
-    final snapshot = jsonEncode(
-      _accounts.map((account) => account.toJson()).toList(),
+  Future<void> update(AccountRecord account) async {
+    await ApiClient.instance.dio.patch<Object?>(
+      'accounts/${account.id}',
+      data: {
+        'name': account.name,
+        'description': account.subtitle,
+      },
     );
-    _pendingSave = _pendingSave.then((_) async {
-      try {
-        await _storage.write(key: storageKey, value: snapshot);
-      } catch (_) {
-        // Keep the account available for the current app session.
-      }
-    });
-    return _pendingSave;
+    await refresh();
+  }
+
+  Future<void> remove(String id) async {
+    await ApiClient.instance.dio.delete<void>('accounts/$id');
+    _accounts.removeWhere((account) => account.id == id);
+    notifyListeners();
   }
 }

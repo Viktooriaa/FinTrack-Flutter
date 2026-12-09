@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/user_profile_store.dart';
+import '../../data/auth_service.dart';
 import '../../widgets/page_back_button.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -113,11 +113,7 @@ class ProfileScreen extends StatelessWidget {
                       height: 44,
                       child: TextButton(
                         onPressed: () async {
-                          try {
-                            await FirebaseAuth.instance.signOut();
-                          } catch (_) {
-                            // Still clear the local session so the user can leave.
-                          }
+                          await AuthService.signOut();
                           await UserProfileStore.instance.clear();
                           if (context.mounted) context.go('/login');
                         },

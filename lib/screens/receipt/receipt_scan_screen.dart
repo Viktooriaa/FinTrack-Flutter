@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:camera/camera.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/account_store.dart';
+import '../../data/api_client.dart';
 import '../../data/transaction_store.dart';
 import '../../widgets/page_back_button.dart';
 import '../home/transaction_picker_sheets.dart';
@@ -41,6 +43,7 @@ class _ReceiptScanScreenState extends State<ReceiptScanScreen>
   String _category = _categories.first;
   DateTime _date = DateTime.now();
   bool _saving = false;
+  bool _scanningReceipt = false;
   bool _cameraInitializing = false;
   bool _takingPhoto = false;
   CameraController? _cameraController;
@@ -202,6 +205,65 @@ class _ReceiptScanScreenState extends State<ReceiptScanScreen>
       _step = _ReceiptStep.result;
     });
     unawaited(_releaseCamera());
+    unawaited(_scanReceipt(bytes));
+  }
+
+  Future<void> _scanReceipt(Uint8List bytes) async {
+    setState(() => _scanningReceipt = true);
+    try {
+      final response = await ApiClient.instance.dio.post<Object?>(
+        'receipts/scan',
+        data: FormData.fromMap({
+          'file': MultipartFile.fromBytes(bytes, filename: 'receipt.jpg'),
+        }),
+      );
+      if (!mounted) return;
+      final root = apiMap(response.data);
+      final result = apiMap(root['data']).isNotEmpty
+          ? apiMap(root['data'])
+          : apiMap(root['receipt']).isNotEmpty
+          ? apiMap(root['receipt'])
+          : root;
+      final merchant = (result['merchant'] ?? result['store'] ?? result['merchant_name'] ?? '').toString();
+      final total = result['total'] ?? result['total_amount'] ?? result['amount'];
+      final category = (result['category'] is Map
+              ? apiMap(result['category'])['name']
+              : result['category'] ?? result['category_name'])
+          ?.toString();
+      final items = apiMapList(result['items'] ?? result['products'] ?? result['lines']);
+      setState(() {
+        if (merchant.isNotEmpty) _merchantController.text = merchant;
+        final parsedTotal = apiNumber(total);
+        if (parsedTotal > 0) _amountController.text = parsedTotal.toStringAsFixed(2);
+        final matchingCategory = _categories.where(
+          (item) => item.toLowerCase() == category?.toLowerCase(),
+        );
+        if (matchingCategory.isNotEmpty) _category = matchingCategory.first;
+        if (items.isNotEmpty) {
+          for (final line in _lines) {
+            line.dispose();
+          }
+          _lines
+            ..clear()
+            ..addAll(items.map((item) {
+              final line = _ReceiptLine();
+              line.nameController.text = (item['name'] ?? item['title'] ?? '').toString();
+              line.amountController.text = apiNumber(
+                item['price'] ?? item['amount'] ?? item['total'],
+              ).toStringAsFixed(2);
+              return line;
+            }));
+        }
+      });
+    } on DioException catch (error) {
+      if (mounted) {
+        _showMessage(
+          'Не вдалося розпізнати чек: ${apiErrorMessage(error)} Можна внести дані вручну.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _scanningReceipt = false);
+    }
   }
 
   void _showMessage(String message) {
@@ -246,32 +308,47 @@ class _ReceiptScanScreenState extends State<ReceiptScanScreen>
     }
 
     setState(() => _saving = true);
-    await AccountStore.instance.load();
-    final accounts = AccountStore.instance.accounts;
-    final account = accounts.isEmpty ? null : accounts.first;
-    final itemsComment = _lines
-        .where((line) => line.nameController.text.trim().isNotEmpty)
-        .map((line) => line.nameController.text.trim())
-        .join(', ');
-    final merchant = _merchantController.text.trim();
-    final comment = [
-      if (merchant.isNotEmpty) merchant,
-      if (itemsComment.isNotEmpty) itemsComment,
-    ].join(' · ');
-    await TransactionStore.instance.add(
-      TransactionRecord(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        title: merchant.isEmpty ? _category : merchant,
-        category: _category,
-        amountCents: _totalCents,
-        type: TransactionType.expense,
-        date: _date,
-        accountId: account?.id,
-        accountName: account?.name ?? 'Готівка',
-        comment: comment,
-      ),
-    );
-    if (mounted) Navigator.of(context).pop();
+    try {
+      await AccountStore.instance.load();
+      final accounts = AccountStore.instance.accounts;
+      final account = accounts.isEmpty ? null : accounts.first;
+      final accountId = int.tryParse(account?.id ?? '');
+      if (accountId == null) {
+        _showMessage('Спочатку додай рахунок, щоб зберегти витрату.');
+        return;
+      }
+      final merchant = _merchantController.text.trim().isEmpty
+          ? 'Чек'
+          : _merchantController.text.trim();
+      final items = _lines
+          .where((line) => line.nameController.text.trim().isNotEmpty)
+          .map((line) => {
+            'name': line.nameController.text.trim(),
+            'price': _parseAmount(line.amountController.text) ?? 0,
+          })
+          .toList();
+      if (items.isEmpty) {
+        items.add({'name': merchant, 'price': _totalCents / 100});
+      }
+      await ApiClient.instance.dio.post<Object?>(
+        'receipts',
+        data: {
+          'account_id': accountId,
+          'merchant': merchant,
+          'transaction_date': _date.toIso8601String(),
+          'items': items,
+        },
+      );
+      await Future.wait([
+        AccountStore.instance.refresh(),
+        TransactionStore.instance.refresh(),
+      ]);
+      if (mounted) Navigator.of(context).pop();
+    } on DioException catch (error) {
+      if (mounted) _showMessage(apiErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   void _scanAnother() {
@@ -285,6 +362,7 @@ class _ReceiptScanScreenState extends State<ReceiptScanScreen>
       _category = _categories.first;
       _date = DateTime.now();
       _receiptImage = null;
+      _scanningReceipt = false;
       _step = _ReceiptStep.camera;
     });
     unawaited(_initializeCamera());
@@ -574,9 +652,11 @@ class _ReceiptScanScreenState extends State<ReceiptScanScreen>
           ),
         ),
         const SizedBox(height: 10),
-        const Text(
-          'Фото додано. Внесіть суму й товари вручну та перевірте дані перед збереженням.',
-          style: TextStyle(
+        Text(
+          _scanningReceipt
+              ? 'Розпізнаємо чек. Перевірте знайдені товари й суму перед збереженням.'
+              : 'Фото додано. Перевірте розпізнані дані або внесіть їх вручну.',
+          style: const TextStyle(
             color: AppColors.textSecondary,
             fontSize: 12,
             height: 1.4,

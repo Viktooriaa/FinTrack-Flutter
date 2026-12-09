@@ -1,7 +1,7 @@
-import 'dart:convert';
-
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import 'api_client.dart';
 
 class SavingsGoal {
   const SavingsGoal({
@@ -25,28 +25,15 @@ class SavingsGoal {
       : (savedCents * 100 / targetCents).round().clamp(0, 100).toInt();
   bool get isComplete => savedCents >= targetCents;
 
-  SavingsGoal copyWith({int? savedCents}) => SavingsGoal(
-    id: id,
-    name: name,
-    emoji: emoji,
-    targetCents: targetCents,
-    savedCents: savedCents ?? this.savedCents,
-  );
-
-  Map<String, Object> toJson() => {
-    'id': id,
-    'name': name,
-    'emoji': emoji,
-    'targetCents': targetCents,
-    'savedCents': savedCents,
-  };
-
-  factory SavingsGoal.fromJson(Map<String, dynamic> json) => SavingsGoal(
-    id: json['id'] as String,
-    name: json['name'] as String,
-    emoji: json['emoji'] as String? ?? '🎯',
-    targetCents: json['targetCents'] as int,
-    savedCents: json['savedCents'] as int? ?? 0,
+  factory SavingsGoal.fromApi(Map<String, dynamic> json) => SavingsGoal(
+    id: (json['id'] ?? '').toString(),
+    name: (json['title'] ?? json['name'] ?? 'Ціль').toString(),
+    emoji: (json['icon'] ?? json['emoji'] ?? '🎯').toString(),
+    targetCents: (apiNumber(json['target_amount'] ?? json['target']) * 100)
+        .round(),
+    savedCents: (apiNumber(
+      json['current_amount'] ?? json['saved_amount'] ?? json['saved'],
+    ) * 100).round(),
   );
 }
 
@@ -54,28 +41,26 @@ class GoalStore extends ChangeNotifier {
   GoalStore._();
 
   static final GoalStore instance = GoalStore._();
-  static const _storageKeyPrefix = 'fintrack.goals.v1';
-
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
   final List<SavingsGoal> _goals = [];
   String _userId = 'signed-out';
   bool _loaded = false;
   Future<void>? _loading;
-  Future<void> _pendingSave = Future<void>.value();
 
   List<SavingsGoal> get goals => List.unmodifiable(_goals);
-  String get _storageKey => '$_storageKeyPrefix.$_userId';
 
   Future<void> load() {
     if (_loaded) return Future<void>.value();
     return _loading ??= _load();
   }
 
+  Future<void> refresh() async {
+    _loaded = false;
+    _loading = null;
+    await load();
+  }
+
   Future<void> useUser(String userId) async {
     final nextUserId = userId.trim().isEmpty ? 'signed-out' : userId.trim();
-    final loading = _loading;
-    if (loading != null) await loading;
-    await _pendingSave;
     if (_userId == nextUserId) {
       if (!_loaded) await load();
       return;
@@ -90,19 +75,17 @@ class GoalStore extends ChangeNotifier {
 
   Future<void> _load() async {
     try {
-      final saved = await _storage.read(key: _storageKey);
-      if (saved != null) {
-        final decoded = jsonDecode(saved) as List<dynamic>;
+      await ApiClient.instance.initialize();
+      if (_userId == 'signed-out' || !ApiClient.instance.isAuthenticated) {
+        _goals.clear();
+      } else {
+        final response = await ApiClient.instance.dio.get<Object?>('goals');
         _goals
           ..clear()
-          ..addAll(
-            decoded.map(
-              (item) =>
-                  SavingsGoal.fromJson(Map<String, dynamic>.from(item as Map)),
-            ),
-          );
+          ..addAll(apiMapList(response.data).map(SavingsGoal.fromApi));
       }
-    } catch (_) {
+    } on DioException catch (error) {
+      debugPrint('Loading goals failed: ${apiErrorMessage(error)}');
       _goals.clear();
     } finally {
       _loaded = true;
@@ -112,43 +95,37 @@ class GoalStore extends ChangeNotifier {
   }
 
   Future<void> add(SavingsGoal goal) async {
-    if (!_loaded) await load();
-    _goals.insert(0, goal);
-    notifyListeners();
-    await _save();
+    final response = await ApiClient.instance.dio.post<Object?>(
+      'goals',
+      data: {
+        'title': goal.name,
+        'target_amount': goal.targetCents / 100,
+        'current_amount': goal.savedCents / 100,
+        'icon': goal.emoji,
+      },
+    );
+    final created = apiMap(response.data);
+    if (created['id'] != null) {
+      _goals.insert(0, SavingsGoal.fromApi(created));
+      _loaded = true;
+      notifyListeners();
+    } else {
+      await refresh();
+    }
   }
 
   Future<void> contribute(String id, int amountCents) async {
-    if (!_loaded) await load();
-    final index = _goals.indexWhere((goal) => goal.id == id);
-    if (index == -1 || amountCents <= 0) return;
-    final goal = _goals[index];
-    _goals[index] = goal.copyWith(
-      savedCents: (goal.savedCents + amountCents)
-          .clamp(0, goal.targetCents)
-          .toInt(),
+    if (amountCents <= 0) return;
+    await ApiClient.instance.dio.post<Object?>(
+      'goals/$id/contributions',
+      data: {'amount': amountCents / 100},
     );
-    notifyListeners();
-    await _save();
+    await refresh();
   }
 
   Future<void> remove(String id) async {
-    if (!_loaded) await load();
+    await ApiClient.instance.dio.delete<void>('goals/$id');
     _goals.removeWhere((goal) => goal.id == id);
     notifyListeners();
-    await _save();
-  }
-
-  Future<void> _save() {
-    final storageKey = _storageKey;
-    final snapshot = jsonEncode(_goals.map((goal) => goal.toJson()).toList());
-    _pendingSave = _pendingSave.then((_) async {
-      try {
-        await _storage.write(key: storageKey, value: snapshot);
-      } catch (_) {
-        // Keep goals available for the current app session.
-      }
-    });
-    return _pendingSave;
   }
 }

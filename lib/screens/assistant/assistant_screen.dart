@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/budget_store.dart';
+import '../../data/api_client.dart';
 import '../../data/transaction_store.dart';
 import '../../widgets/page_back_button.dart';
 
@@ -48,6 +50,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
   }
 
   void _send([String? suggestion]) {
+    unawaited(_sendToAssistant(suggestion));
+  }
+
+  Future<void> _sendToAssistant([String? suggestion]) async {
     if (_isLoading) return;
     final question = (suggestion ?? _messageController.text).trim();
     if (question.isEmpty) return;
@@ -56,8 +62,30 @@ class _AssistantScreenState extends State<AssistantScreen> {
     setState(() {
       _messages
         ..add(_ChatMessage(text: question, isUser: true))
-        ..add(_ChatMessage(text: _answer(question), isUser: false));
+        ;
     });
+    try {
+      final response = await ApiClient.instance.dio.post<Object?>(
+        'assistant/chat',
+        data: {'message': question},
+      );
+      if (!mounted) return;
+      final reply = _assistantReply(response.data);
+      setState(() => _messages.add(_ChatMessage(text: reply, isUser: false)));
+    } on DioException catch (error) {
+      if (mounted) {
+        setState(
+          () => _messages.add(
+            _ChatMessage(
+              text: apiErrorMessage(error, fallback: 'Не вдалося отримати відповідь від FinAI.'),
+              isUser: false,
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() {});
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
@@ -67,6 +95,25 @@ class _AssistantScreenState extends State<AssistantScreen> {
         );
       }
     });
+  }
+
+  String _assistantReply(Object? value) {
+    final root = apiMap(value);
+    final data = apiMap(root['data']);
+    final assistant = apiMap(root['assistant']);
+    final candidate = root['reply'] ??
+        root['response'] ??
+        root['assistant_message'] ??
+        root['message'] ??
+        data['reply'] ??
+        data['response'] ??
+        assistant['content'];
+    if (candidate is String && candidate.trim().isNotEmpty) return candidate;
+    if (candidate is Map) {
+      final text = candidate['content'] ?? candidate['text'] ?? candidate['message'];
+      if (text is String && text.trim().isNotEmpty) return text;
+    }
+    return 'FinAI отримав запит, але сервер повернув порожню відповідь.';
   }
 
   @override
@@ -243,57 +290,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
     );
     final percent = (top.value * 100 / total).round();
     return 'Привіт! За цей місяць витратили ${_money(total)}. Найбільше пішло на «${top.key}» — ${_money(top.value)} ($percent%). Запитай, якщо хочеш побачити інший підсумок.';
-  }
-
-  String _answer(String question) {
-    final normalized = question.toLowerCase();
-    final transactions = _currentMonthTransactions();
-    final expenses = transactions.where((item) => !item.isIncome).toList();
-    final incomes = transactions.where((item) => item.isIncome).toList();
-    final expenseTotal = expenses.fold<int>(
-      0,
-      (sum, item) => sum + item.amountCents,
-    );
-    final incomeTotal = incomes.fold<int>(
-      0,
-      (sum, item) => sum + item.amountCents,
-    );
-    if (transactions.isEmpty) {
-      return 'Поки немає операцій за цей місяць. Додай дохід або витрату — і я зможу зробити точний підсумок.';
-    }
-    if (normalized.contains('дох')) {
-      return 'Доходи за цей місяць: ${_money(incomeTotal)}.';
-    }
-    if (normalized.contains('бюджет') || normalized.contains('ліміт')) {
-      final budgets = BudgetStore.instance.budgets;
-      if (budgets.isEmpty) {
-        return 'Ти ще не встановив бюджетні ліміти. Створи їх у розділі «Бюджет», і я допоможу оцінити витрати відносно плану.';
-      }
-      final spentByCategory = _expenseTotals(expenses);
-      final exceeded = budgets.where(
-        (budget) => (spentByCategory[budget.category] ?? 0) > budget.limitCents,
-      );
-      if (exceeded.isEmpty) {
-        return 'За поточними лімітами перевищень немає. Витрати за місяць — ${_money(expenseTotal)}.';
-      }
-      final first = exceeded.first;
-      final overBy = (spentByCategory[first.category] ?? 0) - first.limitCents;
-      return 'Ліміт перевищено в категорії «${first.category}» на ${_money(overBy)}. Загальні витрати за місяць — ${_money(expenseTotal)}.';
-    }
-    if (normalized.contains('катег') ||
-        normalized.contains('більш') ||
-        normalized.contains('витрат')) {
-      if (expenses.isEmpty) return 'За цей місяць витрат поки немає.';
-      final byCategory = _expenseTotals(expenses);
-      final top = byCategory.entries.reduce(
-        (left, right) => left.value >= right.value ? left : right,
-      );
-      final percent = expenseTotal == 0
-          ? 0
-          : (top.value * 100 / expenseTotal).round();
-      return 'Найбільша категорія — «${top.key}»: ${_money(top.value)}, це $percent% витрат. Усього витратили ${_money(expenseTotal)}.';
-    }
-    return 'За цей місяць: доходи ${_money(incomeTotal)}, витрати ${_money(expenseTotal)}. Можеш запитати про найбільші витрати, бюджет або доходи.';
   }
 
   List<TransactionRecord> _currentMonthTransactions() {

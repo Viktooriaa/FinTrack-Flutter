@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
-import '../../data/apple_auth_service.dart';
+import '../../data/api_client.dart';
 import '../../data/auth_service.dart';
 import '../../data/google_auth_service.dart';
 import '../../data/user_profile_store.dart';
@@ -268,7 +268,7 @@ class _LoginScreenState extends State<LoginScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     if (!AuthService.isConfigured) {
       _showMessage(
-        'Firebase не налаштований. Перевірте конфігурацію FlutterFire та Email/Password у Firebase Console.',
+        'Сервер авторизації недоступний. Спробуйте ще раз пізніше.',
       );
       return;
     }
@@ -282,6 +282,10 @@ class _LoginScreenState extends State<LoginScreen> {
       await _continueWithSession(session);
     } on AuthException catch (error) {
       if (mounted) _showMessage(error.message);
+    } catch (error) {
+      if (mounted) {
+        _showMessage(apiErrorMessage(error, fallback: error.toString()));
+      }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -295,7 +299,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     if (!AuthService.isConfigured) {
       _showMessage(
-        'Firebase не налаштований. Перевірте конфігурацію FlutterFire та Email/Password у Firebase Console.',
+        'Сервер авторизації недоступний. Спробуйте ще раз пізніше.',
       );
       return;
     }
@@ -307,6 +311,10 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } on AuthException catch (error) {
       if (mounted) _showMessage(error.message);
+    } catch (error) {
+      if (mounted) {
+        _showMessage(apiErrorMessage(error, fallback: error.toString()));
+      }
     } finally {
       if (mounted) setState(() => _sendingReset = false);
     }
@@ -316,7 +324,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_submitting) return;
     if (!AuthService.isConfigured) {
       _showMessage(
-        'Firebase не налаштований. Перевірте конфігурацію FlutterFire та ввімкніть Google-вхід у Firebase Console.',
+        'Сервер авторизації недоступний. Спробуйте ще раз пізніше.',
       );
       return;
     }
@@ -330,37 +338,19 @@ class _LoginScreenState extends State<LoginScreen> {
       await _continueWithSession(session);
     } on AuthException catch (error) {
       if (mounted) _showMessage(error.message);
+    } catch (error) {
+      if (mounted) {
+        _showMessage(apiErrorMessage(error, fallback: error.toString()));
+      }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
   }
 
   Future<void> _signInWithApple() async {
-    if (_submitting) return;
-    if (!AuthService.isConfigured) {
-      _showMessage(
-        'Firebase не налаштований. Перевірте конфігурацію FlutterFire та ввімкніть відповідний спосіб входу у Firebase Console.',
-      );
-      return;
-    }
-
-    setState(() => _submitting = true);
-    try {
-      final appleCredential = await AppleAuthService.authenticate();
-      if (appleCredential == null) return;
-
-      final session = await AuthService.signInWithAppleIdToken(
-        appleIdToken: appleCredential.idToken,
-        rawNonce: appleCredential.rawNonce,
-        firstName: appleCredential.firstName,
-        lastName: appleCredential.lastName,
-      );
-      await _continueWithSession(session);
-    } on AuthException catch (error) {
-      if (mounted) _showMessage(error.message);
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
+    _showMessage(
+      'Вхід через Apple буде доступний після додавання Apple-авторизації до бекенду.',
+    );
   }
 
   Future<void> _continueWithSession(AuthSession session) async {

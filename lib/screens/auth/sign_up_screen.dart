@@ -258,7 +258,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     }
     if (!AuthService.isConfigured) {
       _showMessage(
-        'Firebase не налаштований. Перевірте конфігурацію FlutterFire та Email/Password у Firebase Console.',
+        'Сервер авторизації недоступний. Спробуйте ще раз пізніше.',
       );
       return;
     }
@@ -271,7 +271,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         password: _passwordController.text,
       );
       await UserProfileStore.instance.saveSession(session);
-      if (mounted) context.go('/verify-email', extra: session);
+      if (mounted) context.go('/home');
     } on AuthException catch (error) {
       if (mounted) _showMessage(error.message);
     } finally {

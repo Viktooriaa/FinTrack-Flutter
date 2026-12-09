@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../data/api_client.dart';
 import '../../data/account_store.dart';
 
 Future<void> showAccountEntrySheet(BuildContext context) {
@@ -39,17 +40,27 @@ class _AccountEntrySheetState extends State<_AccountEntrySheet> {
     if (!_formKey.currentState!.validate()) return;
     final amount = _parseBalanceAmount(_balanceController.text)!;
     setState(() => _saving = true);
-    await AccountStore.instance.add(
-      AccountRecord(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        name: _nameController.text.trim(),
-        subtitle: _subtitleController.text.trim().isEmpty
-            ? 'Картка'
-            : _subtitleController.text.trim(),
-        balanceCents: (amount * 100).round(),
-      ),
-    );
-    if (mounted) Navigator.of(context).pop();
+    try {
+      await AccountStore.instance.add(
+        AccountRecord(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          name: _nameController.text.trim(),
+          subtitle: _subtitleController.text.trim().isEmpty
+              ? 'Картка'
+              : _subtitleController.text.trim(),
+          balanceCents: (amount * 100).round(),
+        ),
+      );
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(apiErrorMessage(error, fallback: error.toString()))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override

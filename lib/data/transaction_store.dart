@@ -1,7 +1,8 @@
-import 'dart:convert';
-
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import 'account_store.dart';
+import 'api_client.dart';
 
 enum TransactionType { income, expense }
 
@@ -30,29 +31,26 @@ class TransactionRecord {
 
   bool get isIncome => type == TransactionType.income;
 
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'title': title,
-    'category': category,
-    'amountCents': amountCents,
-    'type': type.name,
-    'date': date.toIso8601String(),
-    'accountId': accountId,
-    'accountName': accountName,
-    'comment': comment,
-  };
-
-  factory TransactionRecord.fromJson(Map<String, dynamic> json) {
+  factory TransactionRecord.fromApi(Map<String, dynamic> json) {
+    final categoryData = apiMap(json['category']);
+    final accountData = apiMap(json['account']);
+    final category = (categoryData['name'] ?? 'Інше').toString();
+    final comment = (json['comment'] ?? '').toString();
     return TransactionRecord(
-      id: json['id'] as String,
-      title: json['title'] as String,
-      category: json['category'] as String,
-      amountCents: json['amountCents'] as int,
-      type: TransactionType.values.byName(json['type'] as String),
-      date: DateTime.parse(json['date'] as String),
-      accountId: json['accountId'] as String?,
-      accountName: json['accountName'] as String?,
-      comment: json['comment'] as String? ?? '',
+      id: (json['id'] ?? '').toString(),
+      title: comment.isEmpty ? category : comment,
+      category: category,
+      amountCents: (apiNumber(json['amount']) * 100).round(),
+      type: json['type'] == 'income'
+          ? TransactionType.income
+          : TransactionType.expense,
+      date: DateTime.tryParse(
+            (json['transaction_date'] ?? json['date'] ?? '').toString(),
+          )?.toLocal() ??
+          DateTime.now(),
+      accountId: (json['account_id'] ?? accountData['id'])?.toString(),
+      accountName: accountData['name']?.toString(),
+      comment: comment,
     );
   }
 }
@@ -61,17 +59,13 @@ class TransactionStore extends ChangeNotifier {
   TransactionStore._();
 
   static final TransactionStore instance = TransactionStore._();
-  static const _storageKeyPrefix = 'fintrack.transactions.v1';
-
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
   final List<TransactionRecord> _transactions = [];
+  final Map<String, int> _categoryIds = {};
   String _userId = 'signed-out';
   bool _loaded = false;
   Future<void>? _loading;
-  Future<void> _pendingSave = Future<void>.value();
 
   List<TransactionRecord> get transactions => List.unmodifiable(_transactions);
-  String get _storageKey => '$_storageKeyPrefix.$_userId';
 
   List<TransactionRecord> get newestFirst {
     final ordered = _transactions.toList()
@@ -87,11 +81,14 @@ class TransactionStore extends ChangeNotifier {
     return _loading ??= _load();
   }
 
+  Future<void> refresh() async {
+    _loaded = false;
+    _loading = null;
+    await load();
+  }
+
   Future<void> useUser(String userId) async {
     final nextUserId = userId.trim().isEmpty ? 'signed-out' : userId.trim();
-    final loading = _loading;
-    if (loading != null) await loading;
-    await _pendingSave;
     if (_userId == nextUserId) {
       if (!_loaded) await load();
       return;
@@ -100,25 +97,41 @@ class TransactionStore extends ChangeNotifier {
     _loaded = false;
     _loading = null;
     _transactions.clear();
+    _categoryIds.clear();
     notifyListeners();
     await load();
   }
 
   Future<void> _load() async {
     try {
-      final saved = await _storage.read(key: _storageKey);
-      if (saved != null) {
-        final decoded = jsonDecode(saved) as List<dynamic>;
+      await ApiClient.instance.initialize();
+      if (_userId == 'signed-out' || !ApiClient.instance.isAuthenticated) {
+        _transactions.clear();
+      } else {
+        final responses = await Future.wait([
+          ApiClient.instance.dio.get<Object?>(
+            'transactions',
+            queryParameters: const {'page': 1, 'limit': 100},
+          ),
+          ApiClient.instance.dio.get<Object?>('categories'),
+        ]);
+        final categoryRows = apiMapList(responses[1].data);
+        _categoryIds.clear();
+        for (final category in categoryRows) {
+          final id = int.tryParse((category['id'] ?? '').toString());
+          final name = (category['name'] ?? '').toString();
+          final type = (category['type'] ?? '').toString();
+          if (id != null && name.isNotEmpty && type.isNotEmpty) {
+            _categoryIds['$type:${name.toLowerCase()}'] = id;
+          }
+        }
         _transactions
           ..clear()
-          ..addAll(
-            decoded.map(
-              (item) => TransactionRecord.fromJson(
-                Map<String, dynamic>.from(item as Map),
-              ),
-            ),
-          );
+          ..addAll(apiMapList(responses[0].data).map(TransactionRecord.fromApi));
       }
+    } on DioException catch (error) {
+      debugPrint('Loading transactions failed: ${apiErrorMessage(error)}');
+      _transactions.clear();
     } catch (_) {
       _transactions.clear();
     } finally {
@@ -145,24 +158,46 @@ class TransactionStore extends ChangeNotifier {
 
   Future<void> add(TransactionRecord transaction) async {
     if (!_loaded) await load();
-    _transactions.insert(0, transaction);
+    final accountId = int.tryParse(transaction.accountId ?? '');
+    if (accountId == null) {
+      throw StateError('Створи або вибери рахунок перед додаванням операції.');
+    }
+    final categoryId = await _resolveCategoryId(
+      transaction.category,
+      transaction.isIncome ? 'income' : 'expense',
+    );
+    final response = await ApiClient.instance.dio.post<Object?>(
+      'transactions',
+      data: {
+        'account_id': accountId,
+        if (categoryId != null) 'category_id': categoryId,
+        'amount': transaction.amountCents / 100,
+        'type': transaction.isIncome ? 'income' : 'expense',
+        'transaction_date': transaction.date.toIso8601String(),
+        if (transaction.comment.isNotEmpty) 'comment': transaction.comment,
+      },
+    );
+    final created = apiMap(response.data);
+    if (created.isNotEmpty) {
+      _transactions.insert(0, TransactionRecord.fromApi(created));
+    } else {
+      _loaded = false;
+    }
     notifyListeners();
-    await _save();
+    await AccountStore.instance.refresh();
   }
 
-  Future<void> _save() {
-    final storageKey = _storageKey;
-    final snapshot = jsonEncode(
-      _transactions.map((item) => item.toJson()).toList(),
+  Future<int?> _resolveCategoryId(String name, String type) async {
+    final key = '$type:${name.toLowerCase()}';
+    final knownId = _categoryIds[key];
+    if (knownId != null) return knownId;
+    final response = await ApiClient.instance.dio.post<Object?>(
+      'categories',
+      data: {'name': name, 'type': type},
     );
-    _pendingSave = _pendingSave.then((_) async {
-      try {
-        await _storage.write(key: storageKey, value: snapshot);
-      } catch (_) {
-        // Keep the transaction available for the current app session.
-      }
-    });
-    return _pendingSave;
+    final id = int.tryParse((apiMap(response.data)['id'] ?? '').toString());
+    if (id != null) _categoryIds[key] = id;
+    return id;
   }
 }
 
